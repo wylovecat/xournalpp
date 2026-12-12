@@ -1,14 +1,14 @@
 --[[
-  PagePngExport - Ctrl+E exports the current page as a PNG.
+  PagePngExport - F8 exports the current page as a PNG.
 
-  Fixed settings (normal Ctrl+E save dialog):
+  Fixed settings (normal F8 save dialog):
       format      PNG
       resolution  150 dpi
       range       current page only
       background  transparent (no paper / grid / PDF background)
       cropping    transparent rows above/below the content are trimmed
 
-  Flow: Ctrl+E -> "Save" file dialog (suggested name next to the .xopp)
+  Flow: F8 -> "Save" file dialog (suggested name next to the .xopp)
         -> page exported -> empty top/bottom margins cut off.
 
   OI teaching bridge (shared mailbox with the VS Code teaching assistant):
@@ -29,22 +29,22 @@
             OI:<id>:<seq>:<dpi>:<base>
         with seq 1..N in its <background name>. The extension watches the
         saved .xopp and syncs the note image list from these tokens.
-      - Ctrl+E on a page with an OI token writes the page tight back to
+      - F8 on a page with an OI token writes the page tight back to
         <lecture dir>/img/<base>.png (or -p2.png for seq 2). It works after
         restart and after pages are reordered because the token travels with
         the page. The note .typ is updated by VS Code after Ctrl+S.
       - A page without a token that follows a problem page can be bound as a
-        continuation: Ctrl+E asks once, writes -pN.png, and sets the token.
+        continuation: F8 asks once, writes -pN.png, and sets the token.
 
   Legacy PNG bridge (still supported):
       - The assistant's old "Export to class notes" writes tight PNGs to img/
         and their absolute paths to %TEMP%\oi-assist-xournalpp\latest.txt.
-      - "Insert latest whiteboard image" (F8 / Ctrl+Alt+I) inserts each image
-        at the top of an A4 page. Ctrl+E then writes back through the in-memory
+      - "Insert latest whiteboard image" (Ctrl+Alt+I) inserts each image
+        at the top of an A4 page. F8 then writes back through the in-memory
         image reference; after a restart this legacy mapping is gone, so the
         normal save dialog is used. New code should use the lecture flow.
 
-  Cropping for the normal Ctrl+E (without a bridged image) is done by
+  Cropping for the normal F8 (without a bridged image) is done by
   trim.ps1, which ships with this plugin and uses System.Drawing that comes
   with Windows. Width is preserved; only the height shrinks. Set
   TRIM_ENABLED = false to keep full pages.
@@ -57,8 +57,11 @@
 
 local DPI = 150
 local BACKGROUND = "none" -- "none" = transparent, "unruled" = white, "all" = paper
-local ACCELERATOR = "<Ctrl>e"
-local INSERT_ACCELERATOR = "F8"
+-- F8: the plugin's own page export. Ctrl+E was the old binding, but Xournal++
+-- already uses Ctrl+E for its own export, so the two collided.
+local ACCELERATOR = "F8"
+-- The legacy "insert latest whiteboard image" keeps only its Ctrl+Alt+I
+-- binding now that F8 belongs to the export above.
 -- F9 is already "Show Toolbars" in Xournal++; F7 is free.
 local LECTURE_ACCELERATOR = "F7"
 local LECTURE_ACCELERATOR_ALT = "<Ctrl><Alt>l"
@@ -796,7 +799,7 @@ local function writeBackBridgedPage(entry)
 end
 
 ----------------------------------------------------------------------
--- Lecture: Ctrl+E writes the current page back to its note image
+-- Lecture: F8 writes the current page back to its note image
 ----------------------------------------------------------------------
 
 local function lectureTargetOnCurrentPage()
@@ -1040,7 +1043,7 @@ function insertPendingLectureProblems()
 
   for _, item in ipairs(pending) do
     -- A long statement spans several A4 pages: page i gets slice i and the
-    -- token seq i, so Ctrl+E writes back to <base>.png / <base>-p<i>.png.
+    -- token seq i, so F8 writes back to <base>.png / <base>-p<i>.png.
     local requested = item.pages or 1
     local pages = math.min(requested, MAX_PROBLEM_PAGES)
     if pages < requested then
@@ -1093,7 +1096,7 @@ function insertPendingLectureProblems()
     if #inserted > insertedProblems then
       summary = summary .. string.format("（共 %d 页）", #inserted)
     end
-    local message = string.format("已插入 %s。批注后按 Ctrl+E 回写；记得 Ctrl+S 保存整讲。", summary)
+    local message = string.format("已插入 %s。批注后按 F8 回写；记得 Ctrl+S 保存整讲。", summary)
     toast(message)
     log(message)
   end
@@ -1157,17 +1160,17 @@ function insertLatestWhiteboardImage()
   end
 end
 
---- Explicit menu counterpart to the automatic write-back behind Ctrl+E.
+--- Explicit menu counterpart to the automatic write-back behind F8.
 function writeBackCurrentWhiteboardImage()
   local entry, reason = bridgedTargetOnCurrentPage()
   if not entry then
     local message
     if reason == "multiple" then
       message = "More than one bridged whiteboard image is on this page.\n" ..
-                "Use Ctrl+E to export it with the normal save dialog instead."
+                "Use F8 to export it with the normal save dialog instead."
     else
       message = "This page does not contain a bridged whiteboard image.\n\n" ..
-                "Use Ctrl+E to export it as usual."
+                "Use F8 to export it as usual."
     end
     app.openDialog(message, {"OK"}, "", true)
     return
@@ -1221,13 +1224,8 @@ function initUi()
     callback = "insertPendingLectureProblems",
     accelerator = LECTURE_ACCELERATOR_ALT,
   })
-  app.registerUi({
-    menu = "Insert latest whiteboard image (OI) — F8",
-    callback = "insertLatestWhiteboardImage",
-    accelerator = INSERT_ACCELERATOR,
-  })
-  -- F8 is grabbed by some window managers (e.g. Cinnamon). Keep a portable
-  -- alternative on the same callback.
+  -- The legacy insert used to sit on F8; F8 now belongs to the page export,
+  -- so its only binding is the portable Ctrl+Alt+I below.
   app.registerUi({
     menu = "Insert latest whiteboard image (OI) — Ctrl+Alt+I",
     callback = "insertLatestWhiteboardImage",
@@ -1239,7 +1237,7 @@ function initUi()
   })
 end
 
---- Entry point behind Ctrl+E.
+--- Entry point behind F8.
 function exportCurrentPagePng()
   pendingContinuation = nil
 
@@ -1258,7 +1256,7 @@ function exportCurrentPagePng()
     return
   end
 
-  -- 2) Legacy F8 bridge (the note PNG was inserted as an image page).
+  -- 2) Legacy bridge (the note PNG was inserted as an image page).
   local entry, reason = bridgedTargetOnCurrentPage()
   if entry then
     local ok, err = writeBackBridgedPage(entry)
